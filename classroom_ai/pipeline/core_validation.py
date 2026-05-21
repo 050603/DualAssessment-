@@ -207,18 +207,22 @@ def _evaluate_dimension(
             debate = run_debate(
                 high_score_reason=max(parsed_samples, key=lambda s: s.get("score", 0)).get("reason", ""),
                 low_score_reason=min(parsed_samples, key=lambda s: s.get("score", 99)).get("reason", ""),
+                llm=llm,
+                llm_config=llm_config,
                 max_rounds=int(debate_cfg.get("max_rounds", 2)),
             )
             if debate.converged:
                 updated_reasons = reasons.copy()
                 if updated_reasons:
-                    try:
-                        high_idx = max(range(len(parsed_samples)), key=lambda i: parsed_samples[i].get("score", 0))
-                        low_idx = min(range(len(parsed_samples)), key=lambda i: parsed_samples[i].get("score", 99))
-                        updated_reasons[high_idx] = debate.updated_reasons.get("high_score_model", updated_reasons[high_idx])
-                        updated_reasons[low_idx] = debate.updated_reasons.get("low_score_model", updated_reasons[low_idx])
-                    except ValueError:
-                        pass
+                    unified_reason = debate.updated_reasons.get("high_score_model") or debate.updated_reasons.get("low_score_model")
+                    if unified_reason:
+                        updated_reasons = [unified_reason for _ in updated_reasons]
+                    else:
+                        updated_reasons = [debate.updated_reasons.get("high_score_model", r) for r in updated_reasons]
+
+                    for idx, reason in enumerate(updated_reasons):
+                        if idx < len(parsed_samples):
+                            parsed_samples[idx]["reason"] = reason
                 score_entropy = shannon_entropy(scores) if len(scores) >= 2 else 999.0
                 semantic_entropy, labels, clusters = compute_semantic_entropy(updated_reasons, judge=semantic_judge)
                 decision = route_decision(
